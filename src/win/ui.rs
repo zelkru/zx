@@ -26,11 +26,17 @@ use windows::core::Result;
 const REST_AFTER_MS: u32 = 30_000;
 const REST_TIMER: usize = 1;
 const PLACEHOLDER: &str = "Search...";
+const HINT: &str = "? help";
 
 enum Action {
     Open(String),
-    App { target: String, id: String },
+    App {
+        target: String,
+        id: String,
+    },
     Copy(String),
+    /// Puts text in the search box.
+    Fill(String),
     None,
 }
 
@@ -63,6 +69,8 @@ struct Launcher {
     generation: u64,
     asked_icons: HashSet<String>,
     position: POINT,
+    /// Rows that fit between the bar and the bottom of the screen.
+    fits: usize,
     mouse: Option<(i32, i32)>,
     surrogate: Option<u16>,
 }
@@ -137,6 +145,7 @@ pub unsafe fn run(background: bool) -> Result<()> {
             generation: 0,
             asked_icons: HashSet::new(),
             position: POINT::default(),
+            fits: 0,
             mouse: None,
             surrogate: None,
             config,
@@ -369,6 +378,8 @@ impl Launcher {
             x: area.left + (area.right - area.left - width) / 2,
             y: area.top + ((area.bottom - area.top - full) / 2).max(0),
         };
+        let below = area.bottom - self.position.y;
+        self.fits = (1..=50).take_while(|&rows| painter.size(rows).1 <= below).count();
     }
 
     fn receive(&mut self, event: Event) {
@@ -429,6 +440,7 @@ impl Launcher {
         let text = self.edit.text();
         match query::parse(&text, &self.config) {
             Query::Empty => self.rows.clear(),
+            Query::Help => self.rows = query::help(&self.config).into_iter().map(help_row).collect(),
             Query::Main(text) => self.rows = self.main_rows(text),
             Query::Web("") | Query::Files("") => self.rows.clear(),
             Query::Web(text) => self.rows = vec![self.web_row(text)],
@@ -510,17 +522,27 @@ impl Launcher {
     fn keep_selection(&mut self) {
         let last = self.rows.len().saturating_sub(1);
         self.selected = self.selected.min(last);
-        self.first = self.first.min(self.rows.len().saturating_sub(self.config.rows));
+        self.first = self.first.min(self.rows.len().saturating_sub(self.room()));
         self.draw();
     }
 
+    /// How many rows are shown at most. The help shows everything that fits on the screen.
+    fn room(&self) -> usize {
+        let help = matches!(query::parse(&self.edit.text(), &self.config), Query::Help);
+        if help {
+            self.fits.max(self.config.rows)
+        } else {
+            self.config.rows
+        }
+    }
+
     fn visible_rows(&self) -> usize {
-        self.rows.len().min(self.config.rows)
+        self.rows.len().min(self.room())
     }
 
     fn draw(&mut self) {
+        let shown = self.first..self.first + self.visible_rows();
         let Some(painter) = &mut self.painter else { return };
-        let shown = self.first..self.first + self.rows.len().min(self.config.rows);
         for row in &self.rows[shown.clone()] {
             if let Picture::Icon(key) = &row.picture
                 && !painter.has_icon(key)
@@ -537,6 +559,7 @@ impl Launcher {
             caret: self.edit.caret(),
             selection: self.edit.selection(),
             placeholder: problem.as_deref().unwrap_or(PLACEHOLDER),
+            hint: if problem.is_some() { "" } else { HINT },
             rows: self.rows[shown]
                 .iter()
                 .map(|r| RowView {
@@ -552,11 +575,12 @@ impl Launcher {
     }
 
     fn select(&mut self, row: usize) {
+        let room = self.room();
         self.selected = row.min(self.rows.len().saturating_sub(1));
         if self.selected < self.first {
             self.first = self.selected;
-        } else if self.selected >= self.first + self.config.rows {
-            self.first = self.selected + 1 - self.config.rows;
+        } else if self.selected >= self.first + room {
+            self.first = self.selected + 1 - room;
         }
         self.draw();
     }
@@ -565,6 +589,11 @@ impl Launcher {
         let step = if ctrl { Step::Word } else { Step::Char };
         let count = self.rows.len().max(1);
         match key {
+            VK_F1 => {
+                self.edit.clear();
+                self.edit.insert("?");
+                return self.search();
+            }
             VK_DOWN => return self.select((self.selected + 1) % count),
             VK_UP => return self.select((self.selected + count - 1) % count),
             VK_TAB if shift => return self.select((self.selected + count - 1) % count),
@@ -664,7 +693,7 @@ impl Launcher {
         self.select(to);
     }
 
-    /// Returns true when there was something to do.
+    /// Returns true when zx should close.
     fn activate(&mut self, mode: Mode) -> bool {
         let Some(row) = self.rows.get(self.selected) else {
             return false;
@@ -672,6 +701,13 @@ impl Launcher {
         match &row.action {
             Action::None => return false,
             Action::Copy(text) => copy_text(self.hwnd, text),
+            Action::Fill(text) => {
+                let text = text.clone();
+                self.edit.clear();
+                self.edit.insert(&text);
+                self.search();
+                return false;
+            }
             Action::Open(target) if mode == Mode::Reveal && row.picture != WEB => shell::reveal(target.clone()),
             Action::Open(target) if row.picture == WEB => shell::open(target.clone(), false),
             Action::Open(target) => {
@@ -690,10 +726,21 @@ impl Launcher {
     }
 }
 
-const WEB: Picture = Picture::Glyph("?");
+const WEB: Picture = Picture::Glyph("↗");
 
 fn now() -> u64 {
     SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_secs())
+}
+
+fn help_row(tip: query::Tip) -> Row {
+    Row {
+        picture: Picture::Glyph(if tip.example.is_some() { "›" } else { " " }),
+        source: String::new(),
+        positions: (0..tip.keys.chars().count()).collect(),
+        title: tip.keys,
+        detail: tip.meaning.to_owned(),
+        action: tip.example.map_or(Action::None, Action::Fill),
+    }
 }
 
 fn note(text: &str) -> Row {

@@ -9,6 +9,7 @@ pub enum Query<'a> {
     Main(&'a str),
     Files(&'a str),
     Web(&'a str),
+    Help,
 }
 
 /// A prefix only counts when a space follows it, so `.net` still searches for apps.
@@ -22,6 +23,7 @@ pub fn parse<'a>(input: &'a str, config: &Config) -> Query<'a> {
     }
     match input.trim_end() {
         "" => Query::Empty,
+        "?" => Query::Help,
         text => Query::Main(text),
     }
 }
@@ -76,6 +78,77 @@ fn encode(text: &str) -> String {
     out
 }
 
+/// One line of the help: what to type or press, what it does, and the text that shows it
+/// when the line is chosen.
+pub struct Tip {
+    pub keys: String,
+    pub meaning: &'static str,
+    pub example: Option<String>,
+}
+
+/// The help, with the prefixes and the hotkey as configured.
+pub fn help(config: &Config) -> Vec<Tip> {
+    let mut tips = vec![
+        typed("name".into(), "open an app", String::new()),
+        typed("12*(3+4)".into(), "do math, Enter copies it", "12*(3+4)".into()),
+    ];
+    let web = &config.web_prefix;
+    if !web.is_empty() {
+        tips.push(typed(
+            format!("{web} text"),
+            "search the web or open an address",
+            format!("{web} "),
+        ));
+    }
+    let files = &config.files_prefix;
+    if !files.is_empty() {
+        for (text, meaning, example) in [
+            ("name", "find files and folders", ""),
+            ("folder name", "words in any order, folders count", ""),
+            ("*.pdf", "ends with", "*.pdf"),
+            ("^name", "starts with", "^"),
+            ("'name", "exactly this, no fuzzy matching", "'"),
+            ("name !old", "leave out", ""),
+        ] {
+            tips.push(typed(format!("{files} {text}"), meaning, format!("{files} {example}")));
+        }
+    }
+    let hotkey: Vec<String> = config.hotkey.split('+').map(|key| capitalized(key.trim())).collect();
+    let close = format!("Esc, {}", hotkey.join("+"));
+    for (keys, meaning) in [
+        ("Enter", "open"),
+        ("Ctrl+Enter", "show in its folder"),
+        ("Ctrl+Shift+Enter", "run as administrator"),
+        ("Up, Down, Tab", "move"),
+        (&close, "close"),
+    ] {
+        tips.push(Tip {
+            keys: keys.to_owned(),
+            meaning,
+            example: None,
+        });
+    }
+    tips
+}
+
+fn capitalized(key: &str) -> String {
+    let mut letters = key.chars();
+    letters.next().map_or(String::new(), |first| {
+        first
+            .to_uppercase()
+            .chain(letters.flat_map(char::to_lowercase))
+            .collect()
+    })
+}
+
+fn typed(keys: String, meaning: &'static str, example: String) -> Tip {
+    Tip {
+        keys,
+        meaning,
+        example: Some(example),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -89,6 +162,8 @@ mod tests {
         assert_eq!(parse("!", &c), Query::Main("!"));
         assert_eq!(parse("  ", &c), Query::Empty);
         assert_eq!(parse("! ", &c), Query::Files(""));
+        assert_eq!(parse("?", &c), Query::Help);
+        assert_eq!(parse("?a", &c), Query::Main("?a"));
     }
 
     #[test]
@@ -117,5 +192,29 @@ mod tests {
             web_url("file:///c:/x", s),
             "https://example.com/?q=file%3A%2F%2F%2Fc%3A%2Fx"
         );
+    }
+
+    #[test]
+    fn help_follows_the_config() {
+        let c = Config {
+            files_prefix: "f".into(),
+            web_prefix: String::new(),
+            hotkey: "alt+space".into(),
+            ..Config::default()
+        };
+        let keys: Vec<String> = help(&c).into_iter().map(|t| t.keys).collect();
+        assert!(keys.contains(&"f *.pdf".to_owned()));
+        assert!(keys.contains(&"Esc, Alt+Space".to_owned()));
+        assert!(!keys.iter().any(|k| k.ends_with(" text")));
+    }
+
+    #[test]
+    fn help_survives_a_bad_hotkey() {
+        for hotkey in ["", "+", "win+", "win+ñ"] {
+            help(&Config {
+                hotkey: hotkey.into(),
+                ..Config::default()
+            });
+        }
     }
 }

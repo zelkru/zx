@@ -44,6 +44,8 @@ pub struct View<'a> {
     pub caret: usize,
     pub selection: Range<usize>,
     pub placeholder: &'a str,
+    /// Shown at the end of the empty box.
+    pub hint: &'a str,
     pub rows: Vec<RowView<'a>>,
     /// Index of the highlighted row within `rows`.
     pub selected: usize,
@@ -292,6 +294,10 @@ impl Painter {
                 self.ink(colors.muted);
                 self.target
                     .DrawTextLayout(origin, &hint, &self.brush, D2D1_DRAW_TEXT_OPTIONS_ENABLE_COLOR_FONT);
+                let hint = self.layout(view.hint, &self.detail, room, height)?;
+                hint.SetTextAlignment(DWRITE_TEXT_ALIGNMENT_TRAILING)?;
+                self.target
+                    .DrawTextLayout(origin, &hint, &self.brush, D2D1_DRAW_TEXT_OPTIONS_NONE);
             } else {
                 if !view.selection.is_empty() {
                     let from = caret_x(&layout, utf16(view.text, view.selection.start))?;
