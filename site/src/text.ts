@@ -1,0 +1,46 @@
+export const text = {
+  en: {
+    path: "/",
+    locale: "en_US",
+    title: "zx: a tiny app launcher for Windows, written in Rust",
+    description:
+      "A rofi-style launcher for Windows, written in Rust. Press Win+S to open apps, fuzzy find any file, do math or search the web. Free and open source.",
+    skip: "Skip to content",
+    home: "zx, home",
+    rust: "Written in Rust",
+    heading: "A tiny launcher for Windows",
+    intro: ["Press", "and type. Apps, files, math and the web, all in one small bar."],
+    download: "Download",
+    source: "Source",
+    portable: "Portable exe",
+    note: "Free and open source",
+    demo: "What zx can find",
+    courses: { apps: "Apps", files: "Files", math: "Math", web: "Web" },
+    other: { path: "/es", lang: "es", short: "ES", name: "Español" },
+    banner: "/og.png",
+    image: "The zx logo, a small moon over misty hills, and the words: A tiny launcher for Windows",
+  },
+  es: {
+    path: "/es",
+    locale: "es_ES",
+    title: "zx: un lanzador de apps diminuto para Windows, en Rust",
+    description:
+      "Un lanzador para Windows al estilo de rofi, escrito en Rust. Presiona Win+S para abrir apps, encontrar archivos, calcular o buscar en la web. Gratis y de código abierto.",
+    skip: "Saltar al contenido",
+    home: "zx, inicio",
+    rust: "Escrito en Rust",
+    heading: "Un lanzador diminuto para Windows",
+    intro: ["Presiona", "y escribe. Apps, archivos, cálculos y la web, en una sola barra."],
+    download: "Descargar",
+    source: "Código",
+    portable: "Exe portable",
+    note: "Gratis y de código abierto",
+    demo: "Lo que zx encuentra",
+    courses: { apps: "Apps", files: "Archivos", math: "Cálculo", web: "Web" },
+    other: { path: "/", lang: "en", short: "EN", name: "English" },
+    banner: "/og-es.png",
+    image: "El logo de zx, una luna pequeña sobre colinas con niebla y las palabras: Un lanzador diminuto para Windows",
+  },
+};
+
+export type Language = keyof typeof text;

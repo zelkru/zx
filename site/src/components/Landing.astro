@@ -1,0 +1,45 @@
+---
+import Page from "../layouts/Page.astro";
+import { portable, repo, setup, version } from "../links";
+import { text, type Language } from "../text";
+import Bar from "./Bar.astro";
+import Brand from "./Brand.astro";
+
+interface Props {
+  language: Language;
+}
+const { language } = Astro.props;
+const t = text[language];
+
+const schema = {
+  "@context": "https://schema.org",
+  "@type": "SoftwareApplication",
+  name: "zx",
+  description: t.description,
+  url: new URL(t.path, Astro.site),
+  image: new URL(t.banner, Astro.site),
+  inLanguage: language,
+  applicationCategory: "UtilitiesApplication",
+  operatingSystem: "Windows",
+  softwareVersion: version,
+  downloadUrl: setup,
+  license: `${repo}/blob/main/LICENSE`,
+  sameAs: repo,
+  isAccessibleForFree: true,
+  offers: { "@type": "Offer", price: 0, priceCurrency: "USD" },
+};
+---
+
+<Page language={language} title={t.title} description={t.description} schema={schema}>
+  <div class="copy">
+    <p class="tag"><Brand name="rust" />{t.rust}</p>
+    <h1>{t.heading}</h1>
+    <p class="intro">{t.intro[0]} <kbd>Win</kbd> <kbd>S</kbd> {t.intro[1]}</p>
+    <div class="actions">
+      <a class="button" href={setup}><Brand name="windows" size={16} />{t.download}</a>
+      <a class="button quiet" href={repo}><Brand name="github" />{t.source}</a>
+    </div>
+    <p class="note"><a href={portable}>{t.portable}</a><span>v{version}</span><span>{t.note}</span></p>
+  </div>
+  <Bar language={language} />
+</Page>

@@ -1,0 +1,70 @@
+---
+// The zx bar, drawn as in the app. The tabs are plain radio buttons, so it works without scripts.
+import { AppWindow, ArrowUpRight, Equal, FileCode, FileText, Settings } from "@lucide/astro";
+import { text, type Language } from "../text";
+import Brand from "./Brand.astro";
+
+interface Props {
+  language: Language;
+}
+const t = text[Astro.props.language];
+
+// Names are split at the letters that match.
+const courses = [
+  {
+    id: "apps",
+    query: "st",
+    rows: [
+      { icon: "steam", name: ["", "St", "eam"] },
+      { icon: "obs", name: ["OBS ", "St", "udio"] },
+      { icon: "studio", name: ["Android ", "St", "udio"] },
+      { icon: AppWindow, name: ["", "St", "eps Recorder"] },
+      { icon: Settings, name: ["Get ", "St", "arted"] },
+    ],
+  },
+  {
+    id: "files",
+    query: "! jot main",
+    rows: [
+      { icon: FileCode, name: ["", "main", ".rs"], detail: "C:\\code\\jot\\src" },
+      { icon: FileCode, name: ["", "main", ".css"], detail: "C:\\code\\jot\\site" },
+      { icon: FileText, name: ["", "main", " ideas.md"], detail: "D:\\notes\\jot" },
+      { icon: FileText, name: ["do", "main", "s.txt"], detail: "D:\\notes\\jot" },
+    ],
+  },
+  { id: "math", query: "sqrt(144) + 15% * 200", rows: [{ icon: Equal, name: ["42"], detail: "copy", tint: true }] },
+  { id: "web", query: ". rofi for windows", rows: [{ icon: ArrowUpRight, name: ["rofi for windows"], detail: "search the web", tint: true }] },
+] as const;
+---
+
+<div class="stage">
+  <img class="moon" src="/moon.webp" width="270" height="84" alt="" />
+  <fieldset class="demo">
+    <legend class="hidden">{t.demo}</legend>
+    <div class="courses">
+      {courses.map(({ id }, i) => (
+        <label><input type="radio" name="course" value={id} checked={i === 0} />{t.courses[id]}</label>
+      ))}
+    </div>
+    {courses.map(({ id, query, rows }) => (
+      <div class:list={["bar", id]} lang="en">
+        <p class="query">{query}<i></i></p>
+        <ul>
+          {rows.map((row) => {
+            const Icon = row.icon;
+            const [before, match = "", after = ""] = row.name;
+            return (
+              <li>
+                <span class:list={["icon", { tint: "tint" in row }]}>
+                  {typeof Icon === "string" ? <Brand name={Icon} size={20} /> : <Icon size={20} stroke-width={1.5} />}
+                </span>
+                <span>{before}<b>{match}</b>{after}</span>
+                {"detail" in row && <small>{row.detail}</small>}
+              </li>
+            );
+          })}
+        </ul>
+      </div>
+    ))}
+  </fieldset>
+</div>
