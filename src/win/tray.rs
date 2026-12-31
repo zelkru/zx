@@ -16,6 +16,7 @@ const RUN_KEY: PCWSTR = w!("Software\\Microsoft\\Windows\\CurrentVersion\\Run");
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum Command {
     Open = 1,
+    Hotkey,
     Config,
     Reindex,
     Autostart,
@@ -70,12 +71,14 @@ pub fn remove(hwnd: HWND) {
 }
 
 /// Shows the menu and waits for a choice.
-pub fn menu(hwnd: HWND, files: usize) -> Option<Command> {
+pub fn menu(hwnd: HWND, files: usize, hotkey: &str) -> Option<Command> {
     use Command::*;
     let count = format!("rebuild index ({files} files)");
+    let change = format!("change hotkey ({hotkey})");
     let started = if autostart() { MF_CHECKED } else { MF_UNCHECKED };
     let items = [
         (Open, "open", MF_STRING),
+        (Hotkey, change.as_str(), MF_STRING),
         (Config, "edit config", MF_STRING),
         (Reindex, count.as_str(), MF_STRING),
         (Autostart, "start with windows", started),

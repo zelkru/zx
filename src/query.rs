@@ -78,12 +78,19 @@ fn encode(text: &str) -> String {
     out
 }
 
-/// One line of the help: what to type or press, what it does, and the text that shows it
-/// when the line is chosen.
+/// One line of the help: what to type or press, and what it does.
 pub struct Tip {
     pub keys: String,
     pub meaning: &'static str,
-    pub example: Option<String>,
+    pub choose: Choose,
+}
+
+/// What choosing a line of the help does.
+pub enum Choose {
+    Nothing,
+    /// Puts an example in the search box.
+    Try(String),
+    ChangeHotkey,
 }
 
 /// The help, with the prefixes and the hotkey as configured.
@@ -113,22 +120,31 @@ pub fn help(config: &Config) -> Vec<Tip> {
             tips.push(typed(format!("{files} {text}"), meaning, format!("{files} {example}")));
         }
     }
-    let hotkey: Vec<String> = config.hotkey.split('+').map(|key| capitalized(key.trim())).collect();
-    let close = format!("Esc, {}", hotkey.join("+"));
     for (keys, meaning) in [
         ("Enter", "open"),
         ("Ctrl+Enter", "show in its folder"),
         ("Ctrl+Shift+Enter", "run as administrator"),
         ("Up, Down, Tab", "move"),
-        (&close, "close"),
+        ("Esc", "close"),
     ] {
         tips.push(Tip {
             keys: keys.to_owned(),
             meaning,
-            example: None,
+            choose: Choose::Nothing,
         });
     }
+    tips.push(Tip {
+        keys: shown(&config.hotkey),
+        meaning: "open zx, Enter here to change it",
+        choose: Choose::ChangeHotkey,
+    });
     tips
+}
+
+/// A hotkey as people write it: `Win+S`.
+pub fn shown(hotkey: &str) -> String {
+    let keys: Vec<String> = hotkey.split('+').map(|key| capitalized(key.trim())).collect();
+    keys.join("+")
 }
 
 fn capitalized(key: &str) -> String {
@@ -145,7 +161,7 @@ fn typed(keys: String, meaning: &'static str, example: String) -> Tip {
     Tip {
         keys,
         meaning,
-        example: Some(example),
+        choose: Choose::Try(example),
     }
 }
 
@@ -204,7 +220,7 @@ mod tests {
         };
         let keys: Vec<String> = help(&c).into_iter().map(|t| t.keys).collect();
         assert!(keys.contains(&"f *.pdf".to_owned()));
-        assert!(keys.contains(&"Esc, Alt+Space".to_owned()));
+        assert!(keys.contains(&"Alt+Space".to_owned()));
         assert!(!keys.iter().any(|k| k.ends_with(" text")));
     }
 

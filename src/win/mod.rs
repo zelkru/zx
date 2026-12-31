@@ -40,6 +40,8 @@ const QUIT_WAIT_MS: u32 = 5000;
 /// What background threads tell the interface.
 enum Event {
     Toggle,
+    /// The combination pressed while choosing a new hotkey.
+    Recorded(crate::config::Hotkey),
     Apps(Vec<shell::App>),
     Icon(shell::Icon),
     Files {

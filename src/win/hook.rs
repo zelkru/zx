@@ -11,7 +11,10 @@ use windows::Win32::UI::WindowsAndMessaging::*;
 
 /// The hotkey packed as `win ctrl alt shift key`, so the hook reads it without a lock.
 static HOTKEY: AtomicU32 = AtomicU32::new(0);
-static HELD: AtomicBool = AtomicBool::new(false);
+/// The key we took and that is still down, or 0.
+static HELD: AtomicU32 = AtomicU32::new(0);
+/// The next combination becomes the hotkey instead of acting.
+static RECORDING: AtomicBool = AtomicBool::new(false);
 /// Marks our own input, so the hook lets it through.
 const OURS: usize = 0x7a78;
 /// A key code with no meaning. See `tap_dummy_key`.
@@ -26,6 +29,11 @@ fn pack(h: Hotkey) -> u32 {
 
 pub fn set(hotkey: Hotkey) {
     HOTKEY.store(pack(hotkey), Ordering::Relaxed);
+}
+
+/// Sends the next combination as `Event::Recorded`, until turned off.
+pub fn record(on: bool) {
+    RECORDING.store(on, Ordering::Relaxed);
 }
 
 /// Installs the hook on its own thread, so a busy interface never delays typing.
@@ -55,15 +63,18 @@ unsafe extern "system" fn on_key(code: i32, wparam: WPARAM, lparam: LPARAM) -> L
 
 /// Decides whether a key event belongs to the hotkey.
 unsafe fn takes(key: u32, down: bool) -> bool {
-    let hotkey = HOTKEY.load(Ordering::Relaxed);
-    if key != hotkey & 0xff {
-        return false;
-    }
     if !down {
-        return HELD.swap(false, Ordering::Relaxed);
+        return HELD
+            .compare_exchange(key, 0, Ordering::Relaxed, Ordering::Relaxed)
+            .is_ok();
     }
-    if HELD.load(Ordering::Relaxed) {
+    if HELD.load(Ordering::Relaxed) == key {
         return true;
+    }
+    let hotkey = HOTKEY.load(Ordering::Relaxed);
+    let recording = RECORDING.load(Ordering::Relaxed) && !is_modifier(key) && key != u32::from(VK_ESCAPE.0);
+    if !recording && key != hotkey & 0xff {
+        return false;
     }
     let is_down = |k: VIRTUAL_KEY| unsafe { GetAsyncKeyState(i32::from(k.0)) < 0 };
     let now = Hotkey {
@@ -73,13 +84,22 @@ unsafe fn takes(key: u32, down: bool) -> bool {
         shift: is_down(VK_SHIFT),
         key: key as u8,
     };
-    if pack(now) != hotkey {
+    if !recording && pack(now) != hotkey {
         return false;
     }
-    HELD.store(true, Ordering::Relaxed);
+    HELD.store(key, Ordering::Relaxed);
     tap_dummy_key();
-    super::notify(super::Event::Toggle);
+    super::notify(if recording {
+        super::Event::Recorded(now)
+    } else {
+        super::Event::Toggle
+    });
     true
+}
+
+fn is_modifier(key: u32) -> bool {
+    // Shift, Ctrl and Alt, then both Win keys, then the left and right versions.
+    matches!(key, 0x10..=0x12 | 0x5b | 0x5c | 0xa0..=0xa5)
 }
 
 /// Presses a key that does nothing. Without it, releasing Win would open the Start menu.

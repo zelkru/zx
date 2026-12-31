@@ -7,7 +7,7 @@ use super::tray::{self, Command};
 use super::*;
 use crate::config::{Config, Hotkey, TEMPLATE};
 use crate::edit::{Edit, Step};
-use crate::query::{self, Query};
+use crate::query::{self, Choose, Query};
 use crate::usage::Usage;
 use crate::{calc, pattern, text};
 use std::cell::{Cell, RefCell};
@@ -38,6 +38,7 @@ enum Action {
     Copy(String),
     /// Puts text in the search box.
     Fill(String),
+    ChangeHotkey,
     None,
 }
 
@@ -57,6 +58,8 @@ struct Launcher {
     config_time: Option<SystemTime>,
     /// A problem with the config, shown instead of the placeholder.
     problem: Option<String>,
+    /// Shown instead of the placeholder until zx closes.
+    notice: Option<String>,
     /// Exists while zx is open and a little longer. It holds most of the memory.
     painter: Option<Painter>,
     shell: Shell,
@@ -134,6 +137,7 @@ pub unsafe fn run(background: bool) -> Result<()> {
             hwnd,
             config_time: Config::modified(),
             problem,
+            notice: None,
             painter: None,
             shell: Shell::start(),
             files: Files::start(&config.exclude, background),
@@ -193,6 +197,7 @@ fn hide() {
     if VISIBLE.replace(false)
         && let Some(hwnd) = with(|l| l.hwnd)
     {
+        hook::record(false);
         unsafe {
             let _ = ShowWindow(hwnd, SW_HIDE);
             SetTimer(Some(hwnd), REST_TIMER, REST_AFTER_MS, None);
@@ -262,8 +267,13 @@ unsafe extern "system" fn on_message(hwnd: HWND, msg: u32, wparam: WPARAM, lpara
 
 fn on_tray_menu(hwnd: HWND) {
     let files = with(|l| l.files.count()).unwrap_or_default();
-    match tray::menu(hwnd, files) {
+    let hotkey = with(|l| query::shown(&l.config.hotkey)).unwrap_or_default();
+    match tray::menu(hwnd, files, &hotkey) {
         Some(Command::Open) => show(),
+        Some(Command::Hotkey) => {
+            show();
+            with(|l| l.change_hotkey());
+        }
         Some(Command::Config) => {
             if let Some(path) = Config::path() {
                 if !path.exists() {
@@ -325,6 +335,7 @@ impl Launcher {
         self.shell.list_apps();
         self.files.refresh();
         self.edit.clear();
+        self.notice = None;
         self.mouse = None;
         self.place();
         self.search();
@@ -358,6 +369,31 @@ impl Launcher {
         }
     }
 
+    /// Waits for a new hotkey, which arrives as `Event::Recorded`.
+    fn change_hotkey(&mut self) {
+        self.edit.clear();
+        self.notice = Some("Press the new hotkey, or Esc to cancel".into());
+        hook::record(true);
+        self.search();
+    }
+
+    fn set_hotkey(&mut self, hotkey: Hotkey) {
+        self.notice = Some(match hotkey.name() {
+            None => "Use Win, Ctrl or Alt with a letter, digit, F key or Space".into(),
+            Some(name) => {
+                hook::record(false);
+                let saved = Config::save_hotkey(&name);
+                self.reload_config();
+                self.place();
+                match saved {
+                    Ok(()) => format!("{} opens zx now", query::shown(&name)),
+                    Err(problem) => format!("Not saved: {problem}"),
+                }
+            }
+        });
+        self.draw();
+    }
+
     /// Centers the bar on the screen with the mouse, leaving room below for results.
     fn place(&mut self) {
         let mut mouse = POINT::default();
@@ -389,6 +425,7 @@ impl Launcher {
 
     fn receive(&mut self, event: Event) {
         match event {
+            Event::Recorded(hotkey) if VISIBLE.get() => self.set_hotkey(hotkey),
             Event::Apps(apps) => {
                 self.apps = apps;
                 if VISIBLE.get() && matches!(query::parse(&self.edit.text(), &self.config), Query::Main(_)) {
@@ -559,12 +596,13 @@ impl Launcher {
         }
         let text = self.edit.text();
         let problem = self.problem.as_ref().map(|p| format!("config: {p}"));
+        let notice = problem.or_else(|| self.notice.clone());
         let view = View {
             text: &text,
             caret: self.edit.caret(),
             selection: self.edit.selection(),
-            placeholder: problem.as_deref().unwrap_or(PLACEHOLDER),
-            hint: if problem.is_some() { "" } else { HINT },
+            placeholder: notice.as_deref().unwrap_or(PLACEHOLDER),
+            hint: if notice.is_some() { "" } else { HINT },
             rows: self.rows[shown]
                 .iter()
                 .map(|r| RowView {
@@ -706,6 +744,10 @@ impl Launcher {
         match &row.action {
             Action::None => return false,
             Action::Copy(text) => copy_text(self.hwnd, text),
+            Action::ChangeHotkey => {
+                self.change_hotkey();
+                return false;
+            }
             Action::Fill(text) => {
                 let text = text.clone();
                 self.edit.clear();
@@ -738,13 +780,18 @@ fn now() -> u64 {
 }
 
 fn help_row(tip: query::Tip) -> Row {
+    let action = match tip.choose {
+        Choose::Nothing => Action::None,
+        Choose::Try(example) => Action::Fill(example),
+        Choose::ChangeHotkey => Action::ChangeHotkey,
+    };
     Row {
-        picture: Picture::Glyph(if tip.example.is_some() { "›" } else { " " }),
+        picture: Picture::Glyph(if matches!(action, Action::None) { " " } else { "›" }),
         source: String::new(),
         positions: (0..tip.keys.chars().count()).collect(),
         title: tip.keys,
         detail: tip.meaning.to_owned(),
-        action: tip.example.map_or(Action::None, Action::Fill),
+        action,
     }
 }
 

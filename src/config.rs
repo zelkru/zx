@@ -111,9 +111,39 @@ impl Config {
         Ok(config)
     }
 
+    /// Writes a new hotkey to the file and leaves the rest as it was.
+    pub fn save_hotkey(hotkey: &str) -> Result<(), String> {
+        let path = Self::path().ok_or("no home folder")?;
+        let text = std::fs::read_to_string(&path).unwrap_or_else(|_| TEMPLATE.into());
+        let _ = path.parent().map(std::fs::create_dir_all);
+        std::fs::write(&path, replace_hotkey(&text, hotkey)).map_err(|e| e.to_string())
+    }
+
     pub fn modified() -> Option<std::time::SystemTime> {
         std::fs::metadata(Self::path()?).ok()?.modified().ok()
     }
+}
+
+/// Changes the hotkey line of a config file, or adds one at the top.
+fn replace_hotkey(text: &str, hotkey: &str) -> String {
+    let setting = format!("hotkey = \"{hotkey}\"");
+    let mut lines: Vec<String> = text.split('\n').map(str::to_owned).collect();
+    let own = lines
+        .iter()
+        .take_while(|line| !line.trim_start().starts_with('['))
+        .position(|line| line.split('=').next().is_some_and(|name| name.trim() == "hotkey"));
+    match own {
+        Some(at) => {
+            let old = lines[at].trim_end_matches('\r');
+            let end = &lines[at][old.len()..];
+            lines[at] = match old.find('#') {
+                Some(comment) => format!("{setting:<width$} {}{end}", &old[comment..], width = comment - 1),
+                None => format!("{setting}{end}"),
+            };
+        }
+        None => lines.insert(0, setting),
+    }
+    lines.join("\n")
 }
 
 /// A key with its modifiers. `key` is a Windows virtual key code.
@@ -126,7 +156,38 @@ pub struct Hotkey {
     pub key: u8,
 }
 
+/// Keys with a name of their own, besides letters, digits and F1 to F24.
+const KEYS: [(&str, u8); 5] = [
+    ("space", 0x20),
+    ("tab", 0x09),
+    ("enter", 0x0d),
+    ("insert", 0x2d),
+    ("pause", 0x13),
+];
+
 impl Hotkey {
+    /// The text `parse` reads back, or nothing if this cannot be a hotkey.
+    pub fn name(self) -> Option<String> {
+        let key = match self.key {
+            key if key.is_ascii_digit() || key.is_ascii_uppercase() => char::from(key).to_ascii_lowercase().to_string(),
+            key @ 0x70..=0x87 => format!("f{}", key - 0x6f),
+            key => KEYS.iter().find(|(_, code)| *code == key)?.0.to_owned(),
+        };
+        let modifiers = [
+            (self.win, "win"),
+            (self.ctrl, "ctrl"),
+            (self.alt, "alt"),
+            (self.shift, "shift"),
+        ];
+        let parts: Vec<&str> = modifiers
+            .iter()
+            .filter(|m| m.0)
+            .map(|m| m.1)
+            .chain(Some(key.as_str()))
+            .collect();
+        Some(parts.join("+")).filter(|name| Self::parse(name) == Ok(self))
+    }
+
     pub fn parse(text: &str) -> Result<Self, String> {
         let mut hotkey = Self::default();
         let bad = || format!("bad hotkey {text:?}");
@@ -148,11 +209,7 @@ impl Hotkey {
                     hotkey.shift = true;
                     continue;
                 }
-                "space" => 0x20,
-                "tab" => 0x09,
-                "enter" => 0x0d,
-                "insert" => 0x2d,
-                "pause" => 0x13,
+                _ if let Some((_, code)) = KEYS.iter().find(|(name, _)| *name == part) => *code,
                 _ => match part.as_bytes() {
                     [c] if c.is_ascii_alphanumeric() => c.to_ascii_uppercase(),
                     [b'f', digits @ ..] => match std::str::from_utf8(digits).ok().and_then(|d| d.parse::<u8>().ok()) {
@@ -216,5 +273,45 @@ mod tests {
         for bad in ["", "win", "s", "shift+a", "win+a+b", "win+nope", "f25"] {
             assert!(Hotkey::parse(bad).is_err(), "{bad}");
         }
+    }
+
+    #[test]
+    fn hotkey_names_read_back() {
+        for name in ["win+s", "ctrl+alt+space", "win+ctrl+alt+shift+f24", "pause", "alt+1"] {
+            assert_eq!(Hotkey::parse(name).unwrap().name().as_deref(), Some(name));
+        }
+        let plain = Hotkey {
+            key: b'S',
+            ..Hotkey::default()
+        };
+        let unknown = Hotkey {
+            win: true,
+            key: 0xba,
+            ..Hotkey::default()
+        };
+        assert_eq!((plain.name(), unknown.name()), (None, None));
+    }
+
+    #[test]
+    fn saving_a_hotkey_keeps_the_rest() {
+        let changed = replace_hotkey(TEMPLATE, "alt+space");
+        assert_eq!(
+            Config::parse(&changed).unwrap(),
+            Config {
+                hotkey: "alt+space".into(),
+                ..Config::default()
+            }
+        );
+        assert_eq!(changed.lines().count(), TEMPLATE.lines().count());
+        assert!(changed.contains("# win, ctrl, alt, shift + a letter"));
+        assert_eq!(replace_hotkey(&changed, "win+s"), TEMPLATE);
+        assert_eq!(
+            replace_hotkey("rows = 5\r\nhotkey=\"f9\"\r\n", "f8"),
+            "rows = 5\r\nhotkey = \"f8\"\r\n"
+        );
+        assert_eq!(
+            replace_hotkey("rows = 5\n[colors]\n", "f8"),
+            "hotkey = \"f8\"\nrows = 5\n[colors]\n"
+        );
     }
 }
