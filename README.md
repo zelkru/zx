@@ -6,12 +6,14 @@
 
 <p align="center">
   <strong>A tiny launcher for Windows.</strong><br>
-  Apps, files, math and web from one bar. One exe, no installer.<br>
+  Apps, files, math and web from one bar. One small exe.<br>
   Styled with <a href="https://github.com/zelkru/ash">Ash</a>.
 </p>
 
 <p align="center">
-  <a href="https://github.com/zelkru/zx/releases/latest">Download</a>
+  <a href="https://github.com/zelkru/zx/releases/latest/download/zx-setup.exe">Installer</a> ·
+  <a href="https://github.com/zelkru/zx/releases/latest/download/zx.exe">Portable</a> ·
+  <a href="https://github.com/zelkru/zx/releases">All releases</a>
 </p>
 
 <p align="center">
@@ -41,8 +43,10 @@ Press `Win+S` and type.
 
 ## Get it
 
-Download `zx.exe` from the [latest release](https://github.com/zelkru/zx/releases/latest) and run it.
-The exe is unsigned, so if SmartScreen warns you, choose **More info**, then **Run anyway**.
+- **Installer:** [zx-setup.exe](https://github.com/zelkru/zx/releases/latest/download/zx-setup.exe) adds zx to the Start menu and can start it with Windows. It needs no administrator rights. Run a newer one to update.
+- **Portable:** [zx.exe](https://github.com/zelkru/zx/releases/latest/download/zx.exe) is the whole app. Put it anywhere and run it.
+
+Neither is signed, so if SmartScreen warns you, choose **More info**, then **Run anyway**.
 
 It lives in the tray. Right-click the icon to start it with Windows, edit the config, rebuild the index or quit.
 
@@ -102,10 +106,11 @@ accent = "#6a9fb5"
 
 ## Build
 
-Needs Docker and [mise](https://mise.jdx.dev). Rust and MinGW stay in the container.
+Needs Docker and [mise](https://mise.jdx.dev). Rust, MinGW and NSIS stay in the container.
 
 ```sh
-mise run build   # writes dist/zx.exe
+mise run build     # writes dist/zx.exe
+mise run package   # writes dist/zx-setup.exe too
 mise run test
 mise run lint
 ```
