@@ -17,6 +17,7 @@ OutFile "${OUTPUT}"
 InstallDir "$LOCALAPPDATA\Programs\${NAME}"
 RequestExecutionLevel user
 BrandingText "zx ${VERSION}"
+SpaceTexts none
 ShowInstDetails nevershow
 ShowUninstDetails nevershow
 
@@ -27,9 +28,23 @@ VIAddVersionKey FileVersion "${VERSION}"
 VIAddVersionKey ProductVersion "${VERSION}"
 VIAddVersionKey LegalCopyright "MIT licensed"
 
+; The version already installed, if any, and what the pages say because of it.
+Var Installed
+Var Intro
+Var Button
+Var Done
+
 !define MUI_ICON "zx.ico"
 !define MUI_UNICON "zx.ico"
+!define MUI_WELCOMEFINISHPAGE_BITMAP "installer.bmp"
 !define MUI_COMPONENTSPAGE_NODESC
+!define MUI_COMPONENTSPAGE_TEXT_COMPLIST " "
+!define MUI_PAGE_HEADER_TEXT "zx ${VERSION}"
+!define MUI_PAGE_HEADER_SUBTEXT "$(TAGLINE)"
+!define MUI_COMPONENTSPAGE_TEXT_TOP "$Intro"
+!define MUI_PAGE_CUSTOMFUNCTION_SHOW NameButton
+!define MUI_FINISHPAGE_TITLE "$Done"
+!define MUI_FINISHPAGE_TEXT "$(READY)"
 !define MUI_FINISHPAGE_RUN "$INSTDIR\zx.exe"
 !insertmacro MUI_PAGE_COMPONENTS
 !insertmacro MUI_PAGE_INSTFILES
@@ -42,6 +57,24 @@ VIAddVersionKey LegalCopyright "MIT licensed"
 
 LangString AUTOSTART ${LANG_ENGLISH} "Start with Windows"
 LangString AUTOSTART ${LANG_SPANISH} "Iniciar con Windows"
+LangString TAGLINE ${LANG_ENGLISH} "A tiny launcher for Windows"
+LangString TAGLINE ${LANG_SPANISH} "Un lanzador diminuto para Windows"
+LangString NEW_INTRO ${LANG_ENGLISH} "This installs zx ${VERSION} for you. No administrator rights needed."
+LangString NEW_INTRO ${LANG_SPANISH} "Esto instala zx ${VERSION} para ti. No hacen falta permisos de administrador."
+LangString NEW_BUTTON ${LANG_ENGLISH} "Install"
+LangString NEW_BUTTON ${LANG_SPANISH} "Instalar"
+LangString NEW_DONE ${LANG_ENGLISH} "zx is installed"
+LangString NEW_DONE ${LANG_SPANISH} "zx está instalado"
+LangString UPDATE_INTRO ${LANG_ENGLISH} "You have zx $Installed. This updates it to ${VERSION} and keeps your settings. If zx is open, it closes by itself."
+LangString UPDATE_INTRO ${LANG_SPANISH} "Tienes zx $Installed. Esto lo actualiza a la ${VERSION} y conserva tu configuración. Si zx está abierto, se cierra solo."
+LangString UPDATE_BUTTON ${LANG_ENGLISH} "Update"
+LangString UPDATE_BUTTON ${LANG_SPANISH} "Actualizar"
+LangString UPDATE_DONE ${LANG_ENGLISH} "zx is updated"
+LangString UPDATE_DONE ${LANG_SPANISH} "zx está actualizado"
+LangString AGAIN_INTRO ${LANG_ENGLISH} "zx ${VERSION} is already installed. This installs it again and keeps your settings."
+LangString AGAIN_INTRO ${LANG_SPANISH} "zx ${VERSION} ya está instalado. Esto lo instala de nuevo y conserva tu configuración."
+LangString READY ${LANG_ENGLISH} "Press Win+S to open it, and type ? to see every shortcut."
+LangString READY ${LANG_SPANISH} "Presiona Win+S para abrirlo y escribe ? para ver todos los atajos."
 LangString IN_USE ${LANG_ENGLISH} "zx is still running. Quit it from the tray and try again."
 LangString IN_USE ${LANG_SPANISH} "zx sigue abierto. Ciérralo desde la bandeja y vuelve a intentarlo."
 
@@ -88,13 +121,33 @@ Section "-autostart off"
 SectionEnd
 
 Function .onInit
-  ; An update keeps the choice made before.
-  ReadRegStr $0 HKCU "${UNINSTALL}" "UninstallString"
-  ReadRegStr $1 HKCU "${RUN}" "${NAME}"
-  ${If} $0 != ""
-  ${AndIf} $1 == ""
+  ReadRegStr $Installed HKCU "${UNINSTALL}" "DisplayVersion"
+  ${If} $Installed == ""
+    StrCpy $Intro "$(NEW_INTRO)"
+    StrCpy $Button "$(NEW_BUTTON)"
+    StrCpy $Done "$(NEW_DONE)"
+    Return
+  ${EndIf}
+
+  ${If} $Installed == "${VERSION}"
+    StrCpy $Intro "$(AGAIN_INTRO)"
+    StrCpy $Button "$(NEW_BUTTON)"
+    StrCpy $Done "$(NEW_DONE)"
+  ${Else}
+    StrCpy $Intro "$(UPDATE_INTRO)"
+    StrCpy $Button "$(UPDATE_BUTTON)"
+    StrCpy $Done "$(UPDATE_DONE)"
+  ${EndIf}
+  ; The choice made before stays.
+  ReadRegStr $0 HKCU "${RUN}" "${NAME}"
+  ${If} $0 == ""
     !insertmacro UnselectSection ${SEC_AUTOSTART}
   ${EndIf}
+FunctionEnd
+
+Function NameButton
+  GetDlgItem $0 $HWNDPARENT 1
+  SendMessage $0 ${WM_SETTEXT} 0 "STR:$Button"
 FunctionEnd
 
 ; Removes everything except the config file, which people write by hand.
