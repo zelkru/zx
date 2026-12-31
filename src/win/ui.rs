@@ -27,6 +27,7 @@ const REST_AFTER_MS: u32 = 30_000;
 const REST_TIMER: usize = 1;
 const PLACEHOLDER: &str = "Search...";
 const HINT: &str = "? help";
+const RELEASES: &str = "https://github.com/zelkru/zx/releases/latest";
 
 enum Action {
     Open(String),
@@ -275,6 +276,7 @@ fn on_tray_menu(hwnd: HWND) {
         Some(Command::Reindex) => {
             with(|l| l.files.scan());
         }
+        Some(Command::Updates) => shell::open(RELEASES.into(), false),
         Some(Command::Autostart) => tray::set_autostart(!tray::autostart()),
         Some(Command::Quit) => unsafe {
             let _ = DestroyWindow(hwnd);

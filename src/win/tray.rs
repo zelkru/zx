@@ -10,6 +10,7 @@ use windows::Win32::UI::Shell::*;
 use windows::Win32::UI::WindowsAndMessaging::*;
 use windows::core::{PCSTR, PCWSTR, w};
 
+pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 const RUN_KEY: PCWSTR = w!("Software\\Microsoft\\Windows\\CurrentVersion\\Run");
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -18,6 +19,7 @@ pub enum Command {
     Config,
     Reindex,
     Autostart,
+    Updates,
     Quit,
 }
 
@@ -37,7 +39,7 @@ pub fn add(hwnd: HWND, hotkey: &str) {
     for (to, from) in icon
         .szTip
         .iter_mut()
-        .zip(wide(&format!("zx ({hotkey})")).into_iter().take(127))
+        .zip(wide(&format!("zx {VERSION} ({hotkey})")).into_iter().take(127))
     {
         *to = from;
     }
@@ -77,12 +79,15 @@ pub fn menu(hwnd: HWND, files: usize) -> Option<Command> {
         (Config, "edit config", MF_STRING),
         (Reindex, count.as_str(), MF_STRING),
         (Autostart, "start with windows", started),
+        (Updates, "check for updates", MF_STRING),
         (Quit, "quit", MF_STRING),
     ];
     unsafe {
         let menu = CreatePopupMenu().ok()?;
+        let version = wide(&format!("zx {VERSION}"));
+        let _ = AppendMenuW(menu, MF_GRAYED, 0, PCWSTR(version.as_ptr()));
         for (command, label, flags) in items {
-            if command == Quit {
+            if matches!(command, Open | Updates) {
                 let _ = AppendMenuW(menu, MF_SEPARATOR, 0, None);
             }
             let _ = AppendMenuW(menu, flags, command as usize, PCWSTR(wide(label).as_ptr()));
