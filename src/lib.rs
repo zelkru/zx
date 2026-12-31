@@ -2,6 +2,8 @@
 
 pub mod calc;
 pub mod config;
+pub mod index;
+pub mod pattern;
 pub mod query;
 pub mod text;
 pub mod usage;
