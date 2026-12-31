@@ -102,7 +102,7 @@ pub unsafe fn run(background: bool) -> Result<()> {
         let hwnd = CreateWindowExW(
             WS_EX_LAYERED | WS_EX_TOOLWINDOW | WS_EX_TOPMOST,
             CLASS,
-            w!("zx"),
+            PCWSTR(wide(&instance_name()).as_ptr()),
             WS_POPUP,
             0,
             0,

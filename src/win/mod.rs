@@ -56,9 +56,10 @@ fn notify(event: Event) {
 pub fn run() {
     let background = std::env::args().any(|a| a == "--background");
     unsafe {
-        let _mutex = CreateMutexW(None, false, w!("zx-launcher"));
+        let name = wide(&instance_name());
+        let _mutex = CreateMutexW(None, false, PCWSTR(name.as_ptr()));
         if GetLastError() == ERROR_ALREADY_EXISTS {
-            if let Ok(hwnd) = FindWindowW(CLASS, None) {
+            if let Ok(hwnd) = FindWindowW(CLASS, PCWSTR(name.as_ptr())) {
                 let _ = AllowSetForegroundWindow(ASFW_ANY);
                 let _ = PostMessageW(Some(hwnd), WM_OPEN, WPARAM(0), LPARAM(0));
             }
@@ -68,6 +69,11 @@ pub fn run() {
             ui::fatal(&error.to_string());
         }
     }
+}
+
+/// One zx runs per data folder, so a copy with its own `ZX_DATA` can run next to it.
+fn instance_name() -> String {
+    format!("zx {}", data_dir().display()).replace('\\', "/")
 }
 
 fn wide(text: &str) -> Vec<u16> {
