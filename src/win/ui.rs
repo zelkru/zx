@@ -393,6 +393,10 @@ impl Launcher {
                 let Query::Files(wanted) = query::parse(&text, &self.config) else {
                     return;
                 };
+                let now = now();
+                let mut hits = hits;
+                // Files opened before come first. The sort keeps the order of the rest.
+                hits.sort_by_key(|hit| std::cmp::Reverse(self.usage.bonus(&hit.path, now)));
                 self.rows = hits.into_iter().map(|hit| file_row(hit, wanted)).collect();
                 if self.rows.is_empty() {
                     self.rows.push(note(if self.files.is_ready() {
@@ -669,7 +673,12 @@ impl Launcher {
             Action::None => return false,
             Action::Copy(text) => copy_text(self.hwnd, text),
             Action::Open(target) if mode == Mode::Reveal && row.picture != WEB => shell::reveal(target.clone()),
-            Action::Open(target) => shell::open(target.clone(), mode == Mode::Admin && row.picture != WEB),
+            Action::Open(target) if row.picture == WEB => shell::open(target.clone(), false),
+            Action::Open(target) => {
+                shell::open(target.clone(), mode == Mode::Admin);
+                self.usage.record(target, now());
+                self.usage.save(&data_dir().join("usage.tsv"));
+            }
             Action::App { target, .. } if mode == Mode::Reveal => shell::reveal(target.clone()),
             Action::App { target, id } => {
                 shell::open(target.clone(), mode == Mode::Admin);
