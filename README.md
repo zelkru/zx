@@ -48,7 +48,7 @@ Press `Win+S` and type.
 
 Neither is signed, so if SmartScreen warns you, choose **More info**, then **Run anyway**.
 
-It lives in the tray. Right-click the icon to start it with Windows, edit the config, rebuild the index or quit.
+It lives in the tray. Right-click the icon to see your version, change the hotkey, start it with Windows, edit the config, rebuild the index, check for updates or quit.
 
 ## Keys
 
@@ -66,6 +66,8 @@ Type `?` in zx to see all of this. `Enter` on a line tries it.
 | `Up`, `Down`, `Tab` | Move through the results |
 | `F1` | Show the help |
 | `Esc`, `Win+S` | Close |
+
+To use another key instead of `Win+S`, choose **change hotkey** in the tray and press it.
 
 ## Searching files
 
