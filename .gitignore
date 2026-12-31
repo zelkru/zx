@@ -1,0 +1,11 @@
+/target
+/dist
+
+# AI assistant files
+CLAUDE.md
+AGENTS.md
+GEMINI.md
+.claude/
+.agents/
+.cursorrules
+.github/copilot-instructions.md

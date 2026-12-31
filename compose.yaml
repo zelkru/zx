@@ -1,0 +1,14 @@
+name: zx
+
+services:
+  dev:
+    build: .
+    image: zx-build
+    volumes:
+      - .:/src
+      - target:/target
+      - registry:/usr/local/cargo/registry
+
+volumes:
+  target:
+  registry:

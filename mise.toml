@@ -1,0 +1,23 @@
+# Every task runs in the container from Dockerfile, except run.
+
+[tasks.build]
+description = "Build dist/zx.exe"
+run = "docker compose run --rm dev sh scripts/build.sh"
+
+[tasks.test]
+description = "Run the tests"
+run = "docker compose run --rm dev cargo test"
+
+[tasks.lint]
+description = "Check formatting and lints"
+run = "docker compose run --rm dev sh scripts/lint.sh"
+
+[tasks.fmt]
+description = "Format the code"
+run = "docker compose run --rm dev cargo fmt"
+
+[tasks.run]
+description = "Build and start zx"
+depends = ["build"]
+run = "dist/zx.exe"
+run_windows = 'dist\zx.exe'
