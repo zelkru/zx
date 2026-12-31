@@ -116,7 +116,13 @@ fn command_line() -> Option<String> {
 }
 
 pub fn autostart() -> bool {
-    let mut size = 0;
+    autostart_line().is_some()
+}
+
+/// The command Windows runs at startup, if zx is there.
+fn autostart_line() -> Option<String> {
+    let mut line = [0u16; 1024];
+    let mut size = size_of_val(&line) as u32;
     let found = unsafe {
         RegGetValueW(
             HKEY_CURRENT_USER,
@@ -124,11 +130,13 @@ pub fn autostart() -> bool {
             w!("zx"),
             RRF_RT_REG_SZ,
             None,
-            None,
+            Some(line.as_mut_ptr().cast()),
             Some(&mut size),
         )
     };
-    found == ERROR_SUCCESS
+    // The size counts the zero at the end.
+    let len = (size as usize / 2).saturating_sub(1);
+    (found == ERROR_SUCCESS).then(|| String::from_utf16_lossy(&line[..len]))
 }
 
 pub fn set_autostart(on: bool) {
@@ -150,9 +158,12 @@ pub fn set_autostart(on: bool) {
     }
 }
 
-/// Points the startup entry at this exe, in case it was moved.
+/// Points the startup entry at this exe when the one it names is gone, as after moving zx.
+/// Another copy that still exists keeps it.
 pub fn update_autostart() {
-    if autostart() {
+    let Some(line) = autostart_line() else { return };
+    let exe = line.split('"').nth(1).unwrap_or(&line);
+    if !std::path::Path::new(exe).exists() {
         set_autostart(true);
     }
 }
