@@ -117,6 +117,8 @@ mise run lint
 
 `python scripts/make-icon.py` regenerates the logo and icon in `assets/`.
 
+Want to help? Read [CONTRIBUTING.md](CONTRIBUTING.md) first.
+
 ## Good to know
 
 - zx runs without administrator rights, so folders your user cannot open are not indexed.
