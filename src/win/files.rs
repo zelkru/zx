@@ -3,7 +3,7 @@
 use super::{Event, data_dir, notify, wide};
 use crate::index::{Exclude, Index};
 use std::collections::HashSet;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::sync::{Arc, Mutex, RwLock};
 use std::time::Duration;
@@ -28,6 +28,8 @@ struct Shared {
     /// Changes were lost, so only a full scan can be trusted.
     stale: AtomicBool,
     exclude: RwLock<Exclude>,
+    /// The newest search. Older ones stop when they notice.
+    wanted: AtomicU64,
 }
 
 /// In order of importance: when several wait, the last one here wins.
@@ -68,6 +70,7 @@ impl Files {
     }
 
     pub fn search(&self, generation: u64, text: &str) {
+        self.shared.wanted.store(generation, Ordering::Relaxed);
         let _ = self.searches.send((generation, text.to_owned()));
     }
 
@@ -165,8 +168,11 @@ fn answer(shared: &Shared, searches: &Receiver<(u64, String)>) {
     while let Ok(first) = searches.recv() {
         // Only the latest text matters.
         let (generation, text) = searches.try_iter().last().unwrap_or(first);
-        let hits = shared.index.read().unwrap().search(&text, RESULTS);
-        notify(Event::Files { generation, hits });
+        let cancelled = || shared.wanted.load(Ordering::Relaxed) != generation;
+        let index = shared.index.read().unwrap();
+        index.search_in_steps(&text, RESULTS, &cancelled, |hits| {
+            notify(Event::Files { generation, hits })
+        });
     }
 }
 

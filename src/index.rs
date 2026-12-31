@@ -19,8 +19,11 @@ const DEAD: u16 = 2;
 /// Inside a folder people rarely look in, so it ranks lower.
 const NOISE: u16 = 4;
 const NON_ASCII: u16 = 8;
+/// The upper bits of the flags count the folders above an entry.
+const DEPTH_SHIFT: u16 = 8;
+const MOST_DEPTH: u16 = 20;
 
-const MAGIC: &[u8; 8] = b"zxindex2";
+const MAGIC: &[u8; 8] = b"zxindex3";
 const SCAN_THREADS: usize = 4;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -207,7 +210,11 @@ impl Index {
         let offset = u32::try_from(self.names.len()).ok()?;
         let len = u16::try_from(name.len()).ok()?;
         let inherited = self.entries.get(parent as usize).map_or(0, |p| p.flags & NOISE);
-        let mut flags = inherited;
+        let depth = self
+            .entries
+            .get(parent as usize)
+            .map_or(0, |p| (p.flags >> DEPTH_SHIFT) + 1);
+        let mut flags = inherited | depth.min(MOST_DEPTH) << DEPTH_SHIFT;
         if is_dir {
             flags |= DIR;
             let in_root = self.entries.get(parent as usize).is_some_and(|p| p.parent == NO_PARENT);
@@ -265,22 +272,62 @@ impl Index {
         }
     }
 
-    /// Finds the best entries for a query. Words written out in names and folders come first.
-    /// When those do not fill the list, scattered letters are searched as well.
+    /// Finds the best entries for a query.
     pub fn search(&self, query: &str, limit: usize) -> Vec<Hit> {
+        let mut hits = Vec::new();
+        self.search_in_steps(query, limit, &|| false, |found| hits = found);
+        hits
+    }
+
+    /// Searches in two steps. Words written out in names and folders come first and are quick
+    /// to find. When those do not fill the list, scattered letters are searched as well.
+    /// `emit` gets the results so far, always ending with the complete ones, unless
+    /// `cancelled` turns true along the way.
+    pub fn search_in_steps(
+        &self,
+        query: &str,
+        limit: usize,
+        cancelled: &(dyn Fn() -> bool + Sync),
+        mut emit: impl FnMut(Vec<Hit>),
+    ) {
         let mut words = pattern::parse(query);
         words.truncate(MOST_WORDS);
         if words.iter().all(|w| w.exclude) || self.entries.is_empty() {
-            return Vec::new();
+            return emit(Vec::new());
         }
-        let folders: Vec<Folders> = std::thread::scope(|scope| {
-            let parts: Vec<_> = words.iter().map(|w| scope.spawn(|| self.match_folders(w))).collect();
-            parts.into_iter().map(|p| p.join().unwrap()).collect()
+        let mut folders: Vec<Folders> = in_parallel(&words, |w| Folders {
+            points: self.folder_points(w),
+            // Pieces of a path need this already, to rule out most paths quickly.
+            progress: if w.has_separator() {
+                self.folder_progress(w)
+            } else {
+                Vec::new()
+            },
         });
-        let mut best = self.top(limit, |id, floor| self.score(id, &words, &folders, false, floor));
-        if best.len() < limit && words.iter().any(|w| w.kind == Kind::Fuzzy) {
-            best = self.top(limit, |id, floor| self.score(id, &words, &folders, true, floor));
+        let best = self.top(limit, cancelled, |id, floor| {
+            self.score(id, &words, &folders, false, floor)
+        });
+        if cancelled() {
+            return;
         }
+        if best.len() == limit || words.iter().all(|w| w.kind != Kind::Fuzzy) {
+            return emit(self.hits(best));
+        }
+        if !best.is_empty() {
+            emit(self.hits(best));
+        }
+        for (folders, progress) in folders.iter_mut().zip(in_parallel(&words, |w| self.folder_progress(w))) {
+            folders.progress = progress;
+        }
+        let best = self.top(limit, cancelled, |id, floor| {
+            self.score(id, &words, &folders, true, floor)
+        });
+        if !cancelled() {
+            emit(self.hits(best));
+        }
+    }
+
+    fn hits(&self, best: Vec<(i32, u32)>) -> Vec<Hit> {
         best.into_iter()
             .map(|(_, id)| Hit {
                 path: self.path(id),
@@ -292,7 +339,12 @@ impl Index {
 
     /// Scores every entry on a few threads and keeps the best. The scoring function also gets
     /// a floor: lower scores cannot make the list anymore, so it may give up on them.
-    fn top(&self, limit: usize, score: impl Fn(u32, i32) -> Option<i32> + Sync) -> Vec<(i32, u32)> {
+    fn top(
+        &self,
+        limit: usize,
+        cancelled: &(dyn Fn() -> bool + Sync),
+        score: impl Fn(u32, i32) -> Option<i32> + Sync,
+    ) -> Vec<(i32, u32)> {
         let threads = std::thread::available_parallelism().map_or(4, |n| n.get().clamp(1, 8));
         let chunk = self.entries.len().div_ceil(threads);
         let floor = AtomicI32::new(i32::MIN);
@@ -305,6 +357,9 @@ impl Index {
                         let end = (start + chunk).min(self.entries.len());
                         let mut top = Vec::new();
                         for id in start as u32..end as u32 {
+                            if id % 4096 == 0 && cancelled() {
+                                break;
+                            }
                             if let Some(score) = score(id, floor.load(Ordering::Relaxed)) {
                                 top.push((score, id));
                                 if top.len() >= limit * 2 {
@@ -324,35 +379,36 @@ impl Index {
         best
     }
 
-    /// Matches a word against every folder path. A parent comes before its children, so one
-    /// pass covers all paths without building any.
-    fn match_folders(&self, word: &Word) -> Folders {
-        let letters = word.text.as_bytes();
-        let count = self.entries.len();
-        let mut folders = Folders {
-            progress: vec![0; count],
-            points: vec![0; count],
-        };
-        let fuzzy = word.kind == Kind::Fuzzy && letters.len() <= usize::from(u8::MAX);
+    /// Points of the best folder name along every folder path. A parent comes before its
+    /// children, so one pass covers all paths without building any.
+    fn folder_points(&self, word: &Word) -> Vec<u8> {
+        let mut points = vec![0; self.entries.len()];
         for (id, entry) in self.entries.iter().enumerate().filter(|(_, e)| e.flags & DIR != 0) {
-            let name = self.folded_name(entry);
-            let own = self.points(word, entry, &name).map_or(0, |p| (p / FOLDER_SHARE) as u8);
-            let (mut before, mut above) = (0, 0);
-            if entry.parent != NO_PARENT {
-                let parent = entry.parent as usize;
-                above = folders.points[parent];
-                before = if fuzzy {
-                    pattern::advance(letters, folders.progress[parent], &[SEPARATOR])
-                } else {
-                    0
-                };
-            }
-            folders.points[id] = own.max(above);
-            if fuzzy {
-                folders.progress[id] = pattern::advance(letters, before, &name);
-            }
+            let above = points.get(entry.parent as usize).copied().unwrap_or(0);
+            let own = if word.letters & !entry.letters == 0 {
+                word.points(&self.folded_name(entry))
+            } else {
+                None
+            };
+            points[id] = own.map_or(0, |p| (p / FOLDER_SHARE) as u8).max(above);
         }
-        folders
+        points
+    }
+
+    /// How many letters of a word match along every folder path, in order from the root.
+    fn folder_progress(&self, word: &Word) -> Vec<u8> {
+        let letters = word.text.as_bytes();
+        let mut progress = vec![0; self.entries.len()];
+        if word.kind != Kind::Fuzzy || letters.len() > usize::from(u8::MAX) {
+            return progress;
+        }
+        for (id, entry) in self.entries.iter().enumerate().filter(|(_, e)| e.flags & DIR != 0) {
+            let before = progress
+                .get(entry.parent as usize)
+                .map_or(0, |&p| pattern::advance(letters, p, &[SEPARATOR]));
+            progress[id] = pattern::advance(letters, before, &self.folded_name(entry));
+        }
+        progress
     }
 
     /// Points for a word written out in a name.
@@ -406,7 +462,7 @@ impl Index {
             let hopeless = |points: i32| (total + points + left) / count + base < floor;
             let letters = word.text.as_bytes();
             let above = i32::from(folders[i].points[parent]);
-            let before = folders[i].progress[parent];
+            let before = folders[i].progress.get(parent).copied().unwrap_or(0);
             let fuzzy = fuzzy && word.kind == Kind::Fuzzy;
             if fuzzy || (word.has_separator() && word.kind == Kind::Fuzzy) {
                 // Cheap test first: do the letters appear in order at all?
@@ -457,7 +513,7 @@ impl Index {
     /// Ranks entries that match equally well: short names near the root first.
     fn base_score(&self, entry: &Entry) -> i32 {
         let mut score = -i32::from(entry.len).min(100);
-        score -= 4 * self.ancestors(entry.parent).take(20).count() as i32;
+        score -= 4 * i32::from(entry.flags >> DEPTH_SHIFT);
         if entry.flags & NOISE != 0 {
             score -= 300;
         }
@@ -649,6 +705,15 @@ fn keep_best(top: &mut Vec<(i32, u32)>, limit: usize) {
     top.truncate(limit);
 }
 
+/// Runs a job for each word on its own thread.
+fn in_parallel<T: Send>(words: &[Word], job: impl Fn(&Word) -> T + Sync) -> Vec<T> {
+    std::thread::scope(|scope| {
+        let job = &job;
+        let parts: Vec<_> = words.iter().map(|w| scope.spawn(move || job(w))).collect();
+        parts.into_iter().map(|p| p.join().unwrap()).collect()
+    })
+}
+
 fn find_last(text: &[u8], word: &[u8]) -> Option<usize> {
     text.windows(word.len()).rposition(|w| w.eq_ignore_ascii_case(word))
 }
@@ -767,6 +832,18 @@ mod tests {
         assert!(names(&index, "'rdme").is_empty(), "exact words do not scatter");
         assert!(names(&index, "!jot").is_empty());
         assert!(names(&index, "qqqq").is_empty());
+    }
+
+    #[test]
+    fn steps_end_with_the_complete_results() {
+        let t = Temp::new("steps");
+        t.file("report.txt");
+        t.file("re port.txt");
+        let index = t.scan(&Exclude::default());
+        let mut steps = Vec::new();
+        index.search_in_steps("report", 10, &|| false, |hits| steps.push(hits.len()));
+        assert_eq!(steps, [1, 2], "exact first, then scattered");
+        index.search_in_steps("report", 10, &|| true, |_| panic!("cancelled searches stay quiet"));
     }
 
     #[test]
