@@ -46,26 +46,28 @@ const courses = [
         <label><input type="radio" name="course" value={id} checked={i === 0} />{t.courses[id]}</label>
       ))}
     </div>
-    {courses.map(({ id, query, rows }) => (
-      <div class:list={["bar", id]} lang="en">
-        <p class="query"><span style={`--letters: ${query.length}`}>{query}</span><i></i></p>
-        <ul>
-          {rows.map((row) => {
-            const Icon = row.icon;
-            const [before, match = "", after = ""] = row.name;
-            return (
-              <li>
-                <span class:list={["icon", { tint: "tint" in row }]}>
-                  {typeof Icon === "string" ? <Brand name={Icon} size={20} /> : <Icon size={20} stroke-width={1.5} />}
-                </span>
-                <span>{before}<b>{match}</b>{after}</span>
-                {"detail" in row && <small>{row.detail}</small>}
-              </li>
-            );
-          })}
-        </ul>
-      </div>
-    ))}
+    <div class="bar" lang="en">
+      {courses.map(({ id, query, rows }) => (
+        <div class:list={["course", id]}>
+          <p class="query"><span style={`--letters: ${query.length}`}>{query}</span><i></i></p>
+          <ul>
+            {rows.map((row, i) => {
+              const Icon = row.icon;
+              const [before, match = "", after = ""] = row.name;
+              return (
+                <li style={`--i: ${i}`}>
+                  <span class:list={["icon", { tint: "tint" in row }]}>
+                    {typeof Icon === "string" ? <Brand name={Icon} size={20} /> : <Icon size={20} stroke-width={1.5} />}
+                  </span>
+                  <span>{before}<b>{match}</b>{after}</span>
+                  {"detail" in row && <small>{row.detail}</small>}
+                </li>
+              );
+            })}
+          </ul>
+        </div>
+      ))}
+    </div>
   </fieldset>
 </div>
 
