@@ -8,3 +8,5 @@ pub mod pattern;
 pub mod query;
 pub mod text;
 pub mod usage;
+#[cfg(windows)]
+pub mod win;
