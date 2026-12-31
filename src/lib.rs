@@ -2,6 +2,7 @@
 
 pub mod calc;
 pub mod config;
+pub mod edit;
 pub mod index;
 pub mod pattern;
 pub mod query;
