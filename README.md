@@ -11,6 +11,7 @@
 </p>
 
 <p align="center">
+  <a href="https://zx.euxora.net">Website</a> ·
   <a href="https://github.com/zelkru/zx/releases/latest/download/zx-setup.exe">Installer</a> ·
   <a href="https://github.com/zelkru/zx/releases/latest/download/zx.exe">Portable</a> ·
   <a href="https://github.com/zelkru/zx/releases">All releases</a>
