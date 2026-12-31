@@ -247,6 +247,9 @@ unsafe extern "system" fn on_message(hwnd: HWND, msg: u32, wparam: WPARAM, lpara
             WM_RBUTTONUP => on_tray_menu(hwnd),
             _ => {}
         },
+        WM_QUIT_ZX => unsafe {
+            let _ = DestroyWindow(hwnd);
+        },
         WM_DESTROY => unsafe { PostQuitMessage(0) },
         _ if msg != 0 && msg == TASKBAR_CREATED.get() => {
             with(|l| tray::add(l.hwnd, &l.config.hotkey));

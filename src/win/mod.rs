@@ -10,13 +10,17 @@ mod ui;
 use std::path::PathBuf;
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicIsize, Ordering};
-use windows::Win32::Foundation::{ERROR_ALREADY_EXISTS, GetLastError, HANDLE, HGLOBAL, HWND, LPARAM, WPARAM};
+use windows::Win32::Foundation::{
+    CloseHandle, ERROR_ALREADY_EXISTS, GetLastError, HANDLE, HGLOBAL, HWND, LPARAM, WPARAM,
+};
 use windows::Win32::System::DataExchange::{
     CloseClipboard, EmptyClipboard, GetClipboardData, OpenClipboard, SetClipboardData,
 };
 use windows::Win32::System::Memory::{GMEM_MOVEABLE, GlobalAlloc, GlobalLock, GlobalSize, GlobalUnlock};
-use windows::Win32::System::Threading::CreateMutexW;
-use windows::Win32::UI::WindowsAndMessaging::{ASFW_ANY, AllowSetForegroundWindow, FindWindowW, PostMessageW, WM_APP};
+use windows::Win32::System::Threading::{CreateMutexW, OpenProcess, PROCESS_SYNCHRONIZE, WaitForSingleObject};
+use windows::Win32::UI::WindowsAndMessaging::{
+    ASFW_ANY, AllowSetForegroundWindow, FindWindowW, GetWindowThreadProcessId, PostMessageW, WM_APP,
+};
 use windows::core::{PCWSTR, w};
 
 const CLASS: PCWSTR = w!("zx-launcher");
@@ -28,6 +32,10 @@ const WM_OPEN: u32 = WM_APP + 2;
 const WM_LOST_FOCUS: u32 = WM_APP + 3;
 /// Mouse activity on the tray icon.
 const WM_TRAY: u32 = WM_APP + 4;
+/// The installer asks zx to quit.
+const WM_QUIT_ZX: u32 = WM_APP + 5;
+/// How long `--quit` waits for the other zx to end.
+const QUIT_WAIT_MS: u32 = 5000;
 
 /// What background threads tell the interface.
 enum Event {
@@ -54,9 +62,13 @@ fn notify(event: Event) {
 }
 
 pub fn run() {
-    let background = std::env::args().any(|a| a == "--background");
+    let has = |flag: &str| std::env::args().any(|a| a == flag);
+    let background = has("--background");
     unsafe {
         let name = wide(&instance_name());
+        if has("--quit") {
+            return quit_running(&name);
+        }
         let _mutex = CreateMutexW(None, false, PCWSTR(name.as_ptr()));
         if GetLastError() == ERROR_ALREADY_EXISTS {
             if let Ok(hwnd) = FindWindowW(CLASS, PCWSTR(name.as_ptr())) {
@@ -68,6 +80,23 @@ pub fn run() {
         if let Err(error) = ui::run(background) {
             ui::fatal(&error.to_string());
         }
+    }
+}
+
+/// Closes the zx that is running and waits until its exe can be replaced.
+unsafe fn quit_running(name: &[u16]) {
+    unsafe {
+        let Ok(hwnd) = FindWindowW(CLASS, PCWSTR(name.as_ptr())) else {
+            return;
+        };
+        let mut process = 0;
+        GetWindowThreadProcessId(hwnd, Some(&mut process));
+        let Ok(process) = OpenProcess(PROCESS_SYNCHRONIZE, false, process) else {
+            return;
+        };
+        let _ = PostMessageW(Some(hwnd), WM_QUIT_ZX, WPARAM(0), LPARAM(0));
+        WaitForSingleObject(process, QUIT_WAIT_MS);
+        let _ = CloseHandle(process);
     }
 }
 
