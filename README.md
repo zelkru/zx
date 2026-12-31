@@ -5,8 +5,8 @@
 <h1 align="center">zx</h1>
 
 <p align="center">
-  <strong>A tiny launcher for Windows.</strong><br>
-  Apps, files, math and web from one bar. One small exe.<br>
+  <strong>A rofi-style app launcher for Windows, written in Rust.</strong><br>
+  Instant apps, fuzzy file search, math and web from one bar.<br>
   Styled with <a href="https://github.com/zelkru/ash">Ash</a>.
 </p>
 
