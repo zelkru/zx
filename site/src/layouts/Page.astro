@@ -1,4 +1,5 @@
 ---
+import { Languages } from "@lucide/astro";
 import Brand from "../components/Brand.astro";
 import Head from "../components/Head.astro";
 import { repo } from "../links";
@@ -26,7 +27,7 @@ const t = text[language];
         <svg viewBox="8 8 16 16" aria-hidden="true"><path d="M8 8 24 8 24 12 12 24 24 24 24 24 8 24 8 20 16 12 8 12z"></path><path d="M18 20 20 18 24 22 24 24 22 24z"></path></svg>zx
       </a>
       <nav>
-        <a href={t.other.path} hreflang={t.other.lang} lang={t.other.lang} aria-label={`${t.other.short}, ${t.other.name}`}>{t.other.short}</a>
+        <a href={t.other.path} hreflang={t.other.lang} lang={t.other.lang} aria-label={t.other.name} title={t.other.name}><Languages size={22} stroke-width={1.75} /></a>
         <a href={repo} aria-label="GitHub"><Brand name="github" size={22} /></a>
       </nav>
     </header>

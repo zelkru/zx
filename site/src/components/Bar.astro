@@ -1,5 +1,5 @@
 ---
-// The zx bar, drawn as in the app. The tabs are plain radio buttons, so it works without scripts.
+// The zx bar, drawn as in the app. The tabs are plain radio buttons, so it works without scripts too.
 import { AppWindow, ArrowUpRight, Equal, FileCode, FileText, Settings } from "@lucide/astro";
 import { text, type Language } from "../text";
 import Brand from "./Brand.astro";
@@ -48,7 +48,7 @@ const courses = [
     </div>
     {courses.map(({ id, query, rows }) => (
       <div class:list={["bar", id]} lang="en">
-        <p class="query">{query}<i></i></p>
+        <p class="query"><span style={`--letters: ${query.length}`}>{query}</span><i></i></p>
         <ul>
           {rows.map((row) => {
             const Icon = row.icon;
@@ -68,3 +68,16 @@ const courses = [
     ))}
   </fieldset>
 </div>
+
+<script>
+  // Moves on to the next tab each time the line under the current one fills up.
+  // Pointing at the bar pauses it, and choosing a tab stops it for good.
+  const demo = document.querySelector(".demo")!;
+  const tabs = [...demo.querySelectorAll("input")];
+  demo.classList.add("auto");
+  demo.addEventListener("animationend", (event) => {
+    if ((event as AnimationEvent).animationName !== "wait") return;
+    tabs[(tabs.findIndex((tab) => tab.checked) + 1) % tabs.length].checked = true;
+  });
+  for (const kind of ["change", "pointerdown"]) demo.addEventListener(kind, () => demo.classList.remove("auto"));
+</script>
