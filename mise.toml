@@ -4,6 +4,10 @@
 description = "Build dist/zx.exe"
 run = "docker compose run --rm dev sh scripts/build.sh"
 
+[tasks.package]
+description = "Build dist/zx.exe and dist/zx-setup.exe"
+run = "docker compose run --rm dev sh scripts/package.sh"
+
 [tasks.test]
 description = "Run the tests"
 run = "docker compose run --rm dev cargo test"
