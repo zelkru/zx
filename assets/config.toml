@@ -1,0 +1,23 @@
+# zx reads this file again every time it opens.
+
+hotkey = "win+s"        # win, ctrl, alt, shift + a letter, digit, f1 to f24, space, tab, enter, insert or pause
+files_prefix = "!"      # "! report" searches files and folders
+web_prefix = "."        # ". weather" searches the web
+search_url = "https://www.google.com/search?q={}"
+
+font = "IosevkaTerm Nerd Font Mono"
+font_size = 18.0
+width = 640.0
+rows = 8
+
+# Folders to leave out of the index: full paths, or bare names to skip everywhere.
+exclude = ['$Recycle.Bin', 'System Volume Information']
+
+[colors]
+background = "#000000"
+raised = "#141414"
+selection = "#303030"
+text = "#d8d8d8"
+bright = "#f8f8f8"
+muted = "#7f7f7f"
+accent = "#6a9fb5"
