@@ -26,6 +26,7 @@ Press `Win+S` and type.
 | `12*(3+4)` | The answer. `Enter` copies it |
 | `! report` | Files and folders on every drive |
 | `. weather` | A web search, or the page if it is an address |
+| `?` | Every shortcut, inside zx |
 
 - **Finds everything.** Every file on your fixed drives, with fuzzy matching in the style of fzf.
 - **Stays current.** New, moved and deleted files show up the next time you open it.
@@ -47,17 +48,25 @@ It lives in the tray. Right-click the icon to start it with Windows, edit the co
 
 ## Keys
 
+Type `?` in zx to see all of this. `Enter` on a line tries it.
+
+<p align="center">
+  <img src="docs/help.webp" width="640" alt="The help, listing what to type and which keys to press">
+</p>
+
 | Key | Action |
 | --- | --- |
 | `Enter` | Open |
 | `Ctrl+Enter` | Show in its folder |
 | `Ctrl+Shift+Enter` | Run as administrator |
 | `Up`, `Down`, `Tab` | Move through the results |
+| `F1` | Show the help |
 | `Esc`, `Win+S` | Close |
 
 ## Searching files
 
 Words match in any order, in the name or the folders above it. `rdme jot` finds `jot\README.md`.
+Among the results, files you opened from zx before come first.
 
 | Type | Match |
 | --- | --- |
@@ -108,6 +117,6 @@ mise run lint
 - zx runs without administrator rights, so folders your user cannot open are not indexed.
 - While a window running as administrator has the focus, Windows hides the keyboard from zx and `Win+S` opens Windows Search.
 - Memory grows with the number of files. With 566,000 of them, zx used about 40 MB after starting and 50 to 60 MB after some searches.
-- File searches took 4 to 115 ms on that same index, on a 12-thread CPU.
+- With 634,000 files, on a 12-thread CPU, file searches showed their first results in 4 to 90 ms and all of them in 4 to 140 ms.
 
 Built with Rust, Win32 and Direct2D. [MIT](LICENSE) licensed.
