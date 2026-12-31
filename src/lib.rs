@@ -4,3 +4,4 @@ pub mod calc;
 pub mod config;
 pub mod query;
 pub mod text;
+pub mod usage;
